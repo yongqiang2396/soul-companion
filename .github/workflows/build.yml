@@ -24,6 +24,10 @@ on:
 
 env:
   BUILDOZER_WARN_ON_ROOT: 0
+  # 强制指定 build-tools 版本，传递给 p4a
+  ANDROID_BUILD_TOOLS_VERSION: "34.0.0"
+  # 避免 p4a 使用默认的 38.0.0rc1
+  P4A_BUILD_TOOLS_VERSION: "34.0.0"
 
 jobs:
   build:
@@ -66,40 +70,37 @@ jobs:
           pip install --user --upgrade buildozer cython
           echo "$HOME/.local/bin" >> $GITHUB_PATH
 
-      - name: Cache buildozer global cache (no android platform)
+      - name: Cache buildozer global cache ONLY (exclude android platform)
         uses: actions/cache@v4
         with:
           path: |
             ~/.buildozer
             ~/.local/share/buildozer
-          # 不缓存 android platform 目录，强制重新下载 SDK/NDK/build-tools
-          key: buildozer-global-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+          # 缓存键包含 build-tools 版本，版本变化自动新建缓存
+          key: buildozer-global-${{ runner.os }}-bt34-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
-            buildozer-global-${{ runner.os }}-
-
-      - name: Cache project .buildozer (exclude android platform)
-        uses: actions/cache@v4
-        with:
-          path: .buildozer
-          key: buildozer-project-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'main.py', 'src/**/*.py') }}
-          restore-keys: |
-            buildozer-project-${{ runner.os }}-
-
-      - name: Remove cached android platform to force fresh SDK/build-tools
-        run: |
-          rm -rf .buildozer/android/platform
-          rm -rf ~/.buildozer/android/platform
+            buildozer-global-${{ runner.os }}-bt34-
 
       - name: Configure buildozer.spec for release
         if: github.event.inputs.build_type == 'release' || startsWith(github.ref, 'refs/tags/')
         run: |
           sed -i 's/android.debug = True/android.debug = False/' buildozer.spec
 
-      - name: Build APK with explicit build-tools version
+      - name: Remove any cached android platform (force fresh)
+        run: |
+          rm -rf .buildozer/android/platform
+          rm -rf ~/.buildozer/android/platform
+          # 也清理可能残留的 p4a 缓存
+          rm -rf ~/.buildozer/android/platform/python-for-android
+
+      - name: Build APK with forced build-tools version
+        env:
+          ANDROID_BUILD_TOOLS_VERSION: "34.0.0"
+          P4A_BUILD_TOOLS_VERSION: "34.0.0"
         run: |
           export PATH="$HOME/.local/bin:$PATH"
           BUILD_TYPE="${{ github.event.inputs.build_type || 'debug' }}"
-          # 显式指定 build-tools 版本，覆盖 spec 和缓存
+          # 显式指定 build-tools 版本（buildozer 会传给 p4a）
           echo "y" | buildozer -v android $BUILD_TYPE --build-tools-version=34.0.0
 
       - name: Verify APK
