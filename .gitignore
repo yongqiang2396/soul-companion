@@ -1,0 +1,43 @@
+# Build artifacts
+bin/
+.buildozer/
+*.apk
+*.aab
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local config (generated on device)
+data/people/
+data/*.jsonl
+data/config.json
+data/role.md
+
+# Logs
+*.log
+
+# Buildozer cache (optional, cached in CI)
+# .buildozer/
+
+# Release signing (never commit)
+*.keystore
+*.jks
+*.properties

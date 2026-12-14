@@ -1,0 +1,193 @@
+name: Build Soul Companion APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Build type'
+        required: true
+        default: 'debug'
+        type: choice
+        options:
+          - debug
+          - release
+
+env:
+  BUILDOZER_WARN_ON_ROOT: 0
+
+jobs:
+  build:
+    name: Build ${{ github.event.inputs.build_type || 'debug' }} APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Need full history for version detection
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            git zip unzip openjdk-17-jdk python3-pip python3-venv \
+            libncurses5 libstdc++6 zlib1g-dev build-essential ccache \
+            autoconf automake libtool pkg-config libffi-dev libssl-dev \
+            libsqlite3-dev libbz2-dev libreadline-dev liblzma-dev \
+            libncursesw5-dev tk-dev libgdbm-dev libdb-dev uuid-dev
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install buildozer
+        run: |
+          pip install --user --upgrade pip setuptools wheel
+          pip install --user buildozer cython
+          echo "$HOME/.local/bin" >> $GITHUB_PATH
+
+      - name: Cache buildozer global cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.buildozer
+            ~/.local/share/buildozer
+          key: buildozer-global-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements.txt') }}
+          restore-keys: |
+            buildozer-global-${{ runner.os }}-
+
+      - name: Cache project .buildozer
+        uses: actions/cache@v4
+        with:
+          path: .buildozer
+          key: buildozer-project-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'main.py', 'src/**/*.py') }}
+          restore-keys: |
+            buildozer-project-${{ runner.os }}-
+
+      - name: Configure buildozer.spec for release
+        if: github.event.inputs.build_type == 'release' || startsWith(github.ref, 'refs/tags/')
+        run: |
+          sed -i 's/android.debug = True/android.debug = False/' buildozer.spec
+          # 可选：配置签名（需在 Secrets 中设置）
+          # echo "android.keystore = ${{ secrets.KEYSTORE_PATH }}" >> buildozer.spec
+          # echo "android.keystore.password = ${{ secrets.KEYSTORE_PASSWORD }}" >> buildozer.spec
+          # echo "android.keyalias = ${{ secrets.KEY_ALIAS }}" >> buildozer.spec
+          # echo "android.keyalias.password = ${{ secrets.KEY_ALIAS_PASSWORD }}" >> buildozer.spec
+
+      - name: Build APK
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          BUILD_TYPE="${{ github.event.inputs.build_type || 'debug' }}"
+          echo "y" | buildozer -v android $BUILD_TYPE
+
+      - name: Verify APK
+        run: |
+          ls -lh bin/
+          file bin/*.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: soulcompanion-${{ github.event.inputs.build_type || 'debug' }}-apk
+          path: bin/*.apk
+          retention-days: 30
+          compression-level: 6
+
+      - name: Create Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v1
+        with:
+          name: Soul Companion ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          files: bin/*.apk
+          body: |
+            ## Soul Companion ${{ github.ref_name }}
+            
+            ### 安装说明
+            1. 下载对应架构的 APK（arm64-v8a 推荐，armeabi-v7a 兼容老设备）
+            2. 手机安装并授予「USB调试」/「Shizuku」权限
+            3. 首次运行会自动推送 uiautomator2 服务，点击安装
+            4. 设置 API Key（Termux 或 ~/.termux/boot/env.sh）：
+               ```bash
+               export DEEPSEEK_API_KEY="sk-xxx"
+               export KIMI_API_KEY="sk-xxx"
+               ```
+            5. App 内开启「干跑模式」测试，确认无误后关闭正式运行
+            
+            ### 核心功能
+            - 🤖 **多模型支持**：DeepSeek / Kimi / 通义千问 / Ollama / OpenRouter / OneAPI
+            - 🧠 **记忆系统**：按人存账本 + 跨场合对话流
+            - ✍️ **拟人化发送**：打字延迟、智能分条、随机停顿
+            - 🔔 **唤醒判断**：@/名字/提问/关键词/概率 + 潜水冷却
+            - 🎭 **角色卡驱动**：Markdown 格式 + 体检
+            - ⚙️ **可视化设置**：5 标签页实时调参
+            
+            ### ⚠️ 风控提醒
+            > Soul 用户协议禁止脚本/自动化操作，违规可能导致永久封号。
+            > 仅供个人学习研究、自动化测试验证使用，请勿商业化/批量运营。
+
+      - name: Comment PR with APK link
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const artifacts = await github.rest.actions.listArtifactsForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              per_page: 10
+            });
+            const apkArtifact = artifacts.data.artifacts.find(a => a.name.includes('apk'));
+            if (apkArtifact) {
+              const url = `https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${apkArtifact.workflow_run_id}`;
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body: `✅ **Build completed!**\n\nDownload APK from: ${url}\n\n_Artifact expires in 30 days._`
+              });
+            }
+
+  # 可选：代码质量检查
+  lint:
+    name: Lint & Type Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: |
+          pip install flake8 black isort mypy
+      - name: Run black (format check)
+        run: black --check --diff main.py src/
+      - name: Run isort (import sort check)
+        run: isort --check-only --diff main.py src/
+      - name: Run flake8 (lint)
+        run: flake8 main.py src/ --max-line-length=120 --ignore=E501,W503
+      - name: Run mypy (type check)
+        run: mypy main.py src/ --ignore-missing-imports --no-strict-optional || true
