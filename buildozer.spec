@@ -108,6 +108,9 @@ android.minapi = 24
 # (str) Android NDK version to use
 android.ndk = 25c
 
+# (str) Android SDK build tools version (use stable version, not rc)
+android.build_tools_version = 34.0.0
+
 # (int) Android NDK API to use. This is the minimum API your app will support, it should usually match android.minapi.
 #android.ndk_api = 24
 
