@@ -108,7 +108,7 @@ android.minapi = 24
 # (str) Android NDK version to use
 android.ndk = 25c
 
-# (str) Android SDK build tools version (use stable version, not rc)
+# (str) Android SDK build tools version (force stable version)
 android.build_tools_version = 34.0.0
 
 # (int) Android NDK API to use. This is the minimum API your app will support, it should usually match android.minapi.
@@ -173,16 +173,16 @@ android.archs = arm64-v8a,armeabi-v7a
 android.allow_backup = True
 
 # (str) XML file for custom AndroidManifest.xml
-#android.manifest = 
+#android.manifest =
 
 # (str) proguard configuration file
-#android.proguard = 
+#android.proguard =
 
 # (str) string.xml file for custom strings.xml
-#android.string_xml = 
+#android.string_xml =
 
 # (str) gradle configuration file
-#android.gradle = 
+#android.gradle =
 
 # (bool) enable AndroidX
 android.enable_androidx = True
@@ -191,22 +191,22 @@ android.enable_androidx = True
 android.gradle_repositories = google,mavenCentral
 
 # (str) gradle dependencies to add
-#android.gradle_dependencies = 
+#android.gradle_dependencies =
 
 # (str) additional Java source folders
-#android.add_src = 
+#android.add_src =
 
 # (str) additional Java source files
-#android.add_java = 
+#android.add_java =
 
 # (str) additional Java class folders
-#android.add_jars = 
+#android.add_jars =
 
 # (str) additional AAR files
-#android.add_aars = 
+#android.add_aars =
 
 # (str) additional JAR files
-#android.add_jars = 
+#android.add_jars =
 
 # (bool) If True, then buildozer will try to use gradle to build the APK
 #android.gradle = True
@@ -226,7 +226,7 @@ warn_on_root = 1
 #    -----------------------------------------------------------------------------
 #    List of tokens to remove from the final APK to reduce size (proguard style)
 #    -----------------------------------------------------------------------------
-#android.proguard = 
+#android.proguard =
 
 #    -----------------------------------------------------------------------------
 #    (str) python-for-android (p4a) log level
@@ -249,4 +249,4 @@ warn_on_root = 1
 #    -----------------------------------------------------------------------------
 #    List of tokens to remove from the final APK to reduce size (proguard style)
 #    -----------------------------------------------------------------------------
-#android.proguard = 
+#android.proguard =

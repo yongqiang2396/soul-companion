@@ -29,7 +29,7 @@ jobs:
   build:
     name: Build ${{ github.event.inputs.build_type || 'debug' }} APK
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     permissions:
       contents: write
 
@@ -60,23 +60,24 @@ jobs:
           python-version: '3.11'
           cache: 'pip'
 
-      - name: Install buildozer
+      - name: Install latest buildozer
         run: |
           pip install --user --upgrade pip setuptools wheel
-          pip install --user buildozer==1.6.0 cython
+          pip install --user --upgrade buildozer cython
           echo "$HOME/.local/bin" >> $GITHUB_PATH
 
-      - name: Cache buildozer global cache
+      - name: Cache buildozer global cache (no android platform)
         uses: actions/cache@v4
         with:
           path: |
             ~/.buildozer
             ~/.local/share/buildozer
+          # 不缓存 android platform 目录，强制重新下载 SDK/NDK/build-tools
           key: buildozer-global-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
             buildozer-global-${{ runner.os }}-
 
-      - name: Cache project .buildozer
+      - name: Cache project .buildozer (exclude android platform)
         uses: actions/cache@v4
         with:
           path: .buildozer
@@ -84,16 +85,22 @@ jobs:
           restore-keys: |
             buildozer-project-${{ runner.os }}-
 
+      - name: Remove cached android platform to force fresh SDK/build-tools
+        run: |
+          rm -rf .buildozer/android/platform
+          rm -rf ~/.buildozer/android/platform
+
       - name: Configure buildozer.spec for release
         if: github.event.inputs.build_type == 'release' || startsWith(github.ref, 'refs/tags/')
         run: |
           sed -i 's/android.debug = True/android.debug = False/' buildozer.spec
 
-      - name: Build APK
+      - name: Build APK with explicit build-tools version
         run: |
           export PATH="$HOME/.local/bin:$PATH"
           BUILD_TYPE="${{ github.event.inputs.build_type || 'debug' }}"
-          echo "y" | buildozer -v android $BUILD_TYPE
+          # 显式指定 build-tools 版本，覆盖 spec 和缓存
+          echo "y" | buildozer -v android $BUILD_TYPE --build-tools-version=34.0.0
 
       - name: Verify APK
         run: |
